@@ -136,7 +136,20 @@ class RentalRegister:
                             WHERE actor=? AND thread=? AND scope=? AND search_at <= ?
                             ORDER BY search_at DESC, id DESC LIMIT 1''',
                          (demand.actor, demand.thread, demand.scope, demand.at)).fetchone()
-        return dict(row) if row else {}
+        if row is None:
+            return {}
+        remembered = dict(row)
+        raw = remembered.get('clue')
+        if raw is not None:
+            try:
+                remembered['clue'] = json.loads(raw)
+            except ValueError:
+                remembered['clue'] = None
+        return remembered
+
+    @staticmethod
+    def attach_receipt(db, lookup_id, clue):
+        db.execute('UPDATE lookups SET clue=? WHERE id=?', (clue, lookup_id))
 
 
 

@@ -24,3 +24,6 @@
 | TRAP-26 | 两个调用方不能用同一旧版本各自推进发布。 | `src/cratefit/desk.py` | `tests/test_release_lifecycle.py::TestReleaseLifecycle::test_stale_revision_does_not_publish` |
 | TRAP-14 | 同一批内重复业务键被一并隔离。 | `src/cratefit/packing_dictionary/service.py` | `tests/test_packing_dictionary.py::TestBusinessRules::test_reject_duplicate_references` |
 | TRAP-20 | 存在环时只保留已经确定的最短合法路径。 | `src/cratefit/depot_routes/transitions.py` | `tests/test_depot_routes.py::TestBusinessRules::test_transfer_cycle` |
+| TRAP-61 | 会话追问未改写的事实沿用，本次明说的字段覆盖旧值。 | `src/cratefit/packing_dictionary/rewrite.py` | `tests/test_thread_followup.py::TestThreadFollowup::test_followup_overrides_restated_facts` |
+| TRAP-62 | 追问在当前发布版本上重评，撤回、封存或下架的箱型不回名单。 | `src/cratefit/desk.py` | `tests/test_thread_followup.py::TestThreadFollowup::test_withdrawn_crate_does_not_return_in_followup` |
+| TRAP-63 | 同一追问重试复用首次回执，不重复登记查询记录。 | `src/cratefit/desk.py` | `tests/test_thread_followup.py::TestThreadFollowup::test_retried_followup_replays_receipt` |

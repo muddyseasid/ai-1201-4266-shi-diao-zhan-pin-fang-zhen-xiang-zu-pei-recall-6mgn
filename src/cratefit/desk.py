@@ -107,10 +107,16 @@ class CrateDesk:
 
     def lookup(self, raw, actor=None):
         demand = CrateRequest.parse(raw, actor)
+        stamp = checksum(raw)
         with self.journal.transaction(change=True) as db:
             revision = self.journal.head(db)
+            remembered = self.journal.remembered(db, demand)
+            clue = remembered.get('clue') or {}
+            receipt = clue.get('receipt')
+            if receipt is not None and clue.get('digest') == stamp:
+                return dict(receipt, replayed=True)
             source = self.journal.read_profiles(db, revision)
-            frame = LoadReview(demand, historic_booking=self.journal.remembered(db, demand),
+            frame = LoadReview(demand, historic_booking=remembered,
                           withdrawn=self.journal.withdrawal_refs(db))
 
             for module in ORDER:
@@ -120,12 +126,20 @@ class CrateDesk:
                     depot_routes.prepare(frame, source.get(depot_routes.STAGE, (0, '', []))[2])
                     frame.indexed = self.journal.find_refs(db, module.STAGE, profile, frame.packing_terms)
                 module.evaluate(frame, rows)
-            exposure = self.journal.record_lookup(db, demand, revision, frame.loading_trace.get('remember'),
+            state = None
+            if demand.thread:
+                state = {'state': frame.loading_trace.get('remember') or {}, 'digest': stamp}
+            exposure = self.journal.record_lookup(db, demand, revision, encode(state) if state else None,
                                                   len(frame.crate_quotes), frame.loading_trace.pop('allocation', None))
-        for private_field in ('remember',):
-            frame.loading_trace.pop(private_field, None)
-        return {'revision': revision, 'request': exposure, 'profiles': frame.crate_revisions, 'result': frame.crate_quotes,
-                'context': frame.loading_trace, 'reasons': dict(sorted(frame.load_rejections.items()))}
+            for private_field in ('remember',):
+                frame.loading_trace.pop(private_field, None)
+            answer = {'revision': revision, 'request': exposure, 'profiles': frame.crate_revisions,
+                      'result': frame.crate_quotes, 'context': frame.loading_trace,
+                      'reasons': dict(sorted(frame.load_rejections.items())), 'replayed': False}
+            if state is not None:
+                state['receipt'] = answer
+                self.journal.attach_receipt(db, exposure, encode(state))
+            return answer
 
     def feedback(self, raw, actor=None):
         raise ContractError('unsupported_feedback', 'this workflow does not allocate exposures')

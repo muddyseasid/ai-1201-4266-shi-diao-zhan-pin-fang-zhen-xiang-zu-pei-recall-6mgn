@@ -48,6 +48,7 @@ def rewrite(frame, rows):
     normalized = normalize(frame.demand)
     cleaned = normalized
     cleaned = strip_facets(frame, cleaned)
+    cleaned = merge_thread_state(frame, cleaned)
     dictionary = resolve_glossary(rows, frame.demand.scope, frame.demand.at)
     expansions, triggered, cycles = resolve_terms(cleaned, dictionary, matcher)
     clue_tokens = (token for form in (cleaned, *expansions) for token in terms(form))
@@ -57,6 +58,37 @@ def rewrite(frame, rows):
     if cycles:
         frame.load_rejections['alias_cycle_stopped'] += len(cycles)
     annotate(frame, normalized, expansions)
+    frame.loading_trace['remember'] = {'query': cleaned, 'facts': dict(frame.demand.packing_details)}
+
+
+def thread_state(frame):
+    booking = frame.historic_booking
+    if not isinstance(booking, dict):
+        return None
+    clue = booking.get('clue')
+    if not isinstance(clue, dict):
+        return None
+    state = clue.get('state')
+    if not isinstance(state, dict):
+        return None
+    query, facts = state.get('query'), state.get('facts')
+    if not isinstance(query, str) or not isinstance(facts, dict):
+        return None
+    return query, facts
+
+
+def merge_thread_state(frame, cleaned):
+    # Facts the follow-up does not restate stay in force; facts it states override the carried values.
+    state = thread_state(frame)
+    if state is None:
+        return cleaned
+    from dataclasses import replace
+    query, carried = state
+    current = frame.demand.packing_details
+    frame.demand = replace(frame.demand, packing_details=validate_request_filters(carried | current))
+    frame.loading_trace['thread_context'] = {'inherited': sorted(carried.keys() - current.keys()),
+                                             'overridden': sorted(carried.keys() & current.keys())}
+    return phrase(query + ' ' + cleaned) if query else cleaned
 
 
 def normalize(demand):
